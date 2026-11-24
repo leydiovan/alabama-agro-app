@@ -4207,12 +4207,19 @@ function desenhaSafra(){
   //    "a porcentagem carregando… do verde até o vermelho"). Arrastar ou tocar a linha
   //    do tempo faz a % subir dia a dia. Sem ciclo cadastrado, cai para o verde por DAP.
   //    (a aprovar: mesma tinta, borda tracejada dourada — está plantado, falta o sistema)
+  /* 24/11/2026 (dono: "o nome do lote fica em cima dos dados"): lote com UM plantio só, do
+     lote inteiro (sem polígono parcial) — o nome vira a 1ª linha do próprio rótulo da %,
+     em vez de um rótulo à parte. Em lote baixo e comprido o "72% até a borda norte" do
+     safTopo dava poucos pixels e o nome caía em cima da % e do estádio. */
+  const _plLote={}; feitas.filter(a=>a.tipo_ativ==='Plantio'&&safGeo(a)).forEach(a=>{ (_plLote[a.lote_nome]=_plLote[a.lote_nome]||[]).push(a); });
+  const nomeJunto=n=>{ const v=_plLote[n]; return !!(v&&v.length===1&&!v[0].poli&&safEvol(v[0],D)); };
   feitas.filter(a=>a.tipo_ativ==='Plantio').forEach(a=>{ const r=safGeo(a); if(!r) return; const ap=safAprovar(a), e=safEvol(a,D);
     L.polygon(r,{color:ap?'#ffc107':'#0b1221',weight:ap?2:1,dashArray:ap?'6 5':null,
       fillColor:e?safCorEvol(e.pct):safCorDap(safDap(a,D)),fillOpacity:.62,bubblingMouseEvents:false})
       .on('click',toque(a.lote_nome)).addTo(g);
     if(e) safReg(L.marker(safCentroArea(r),{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
-      .bindTooltip(safLbl(`<span style="font-size:15px">${safBR(e.pct,0)}%</span>`,(s=>s?safEsc(s.e):'')(safEstadio(a.plantio||{},D)),safIcoCult(a,26)),
+      .bindTooltip(safLbl((nomeJunto(a.lote_nome)?`<span style="font-size:12px;font-weight:800;letter-spacing:.02em">${safEsc(safCurto(a.lote_nome))}</span><br>`:'')
+          +`<span style="font-size:15px">${safBR(e.pct,0)}%</span>`,(s=>s?safEsc(s.e):'')(safEstadio(a.plantio||{},D)),safIcoCult(a,26)),
         {permanent:true,direction:'center',className:'crqplaca'}),r,a.lote_nome,'banda').addTo(g); });
   // 3) o que acabou de acontecer: operação dos 3 últimos dias, borda na cor do tipo
   feitas.filter(a=>a.tipo_ativ!=='Plantio'&&D-a.dia<3*864e5).forEach(a=>{ const r=safGeo(a); if(!r) return;
@@ -4226,7 +4233,7 @@ function desenhaSafra(){
   else if(SAFSEL){ const l=LOTES.find(x=>x.nome===SAFSEL);
     if(l) L.polygon(l.ring,{color:'#fff',weight:2.4,fill:false,interactive:false}).addTo(g); }
   // 6) rótulo só nos lotes com alguma coisa feita/programada — 30 rótulos tapariam a lavoura
-  new Set(feitas.concat(prog).map(a=>a.lote_nome)).forEach(n=>{ const l=LOTES.find(x=>x.nome===n); if(!l) return;
+  new Set(feitas.concat(prog).map(a=>a.lote_nome)).forEach(n=>{ const l=LOTES.find(x=>x.nome===n); if(!l||nomeJunto(n)) return;
     /* lote com banda plantada: o nome sobe para perto da borda norte — no centro ele
        cobria as % das bandas lado a lado (P02/P01, divididos leste×oeste) */
     const temBanda=feitas.some(a=>a.tipo_ativ==='Plantio'&&a.lote_nome===n&&safGeo(a));
