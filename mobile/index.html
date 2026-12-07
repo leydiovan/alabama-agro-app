@@ -3321,10 +3321,31 @@ function gaugeRPM(rpm, max){
 const EST_NOMES = {1:'Desligada', 2:'Chave ligada', 3:'Parada (motor ligado)', 4:'Ociosa',
                    5:'Deslocando', 6:'Trabalhando', 7:'MOVENDO SEM CHAVE'};
 const EST_CORES = {1:'#8b949e', 2:'#ffc107', 3:'#ffb300', 4:'#ff7a45', 5:'#38bdf8', 6:'#00c896', 7:'#ef4444'};
+/* SILENCIO = DESLIGADA (04/12/2026, dono: "quando o trator desliga vai ta sempre o ultimo pacote como estivesse
+   ligado"). A TECU-01 passou a ser alimentada pelo POS-CHAVE: apaga junto com a chave e NAO consegue mandar o
+   "desliguei" — o ultimo pacote no banco diz "chave ligada" ate a proxima partida. Com a chave ligada ela manda
+   posicao de 15 em 15 s e motor de 60 em 60 s; a copia do Pi chega de 5 em 5 min. Entao, sem leitura nova ha
+   mais de 15 min, "chave ligada" deixa de ser afirmado. Dono, mesmo dia: "3 min e pouco, sempre tem locais que
+   demora o pacote" — entao a tela diz o FATO ("sem sinal desde HH:MM") e so usa a FILA do ultimo pacote como pista:
+   chegou com fila 0 = estava em dia, o silencio provavelmente e a chave; chegou com fila = vinha atrasada, o mais
+   provavel e falta de sinal. (Opcao A; a B — capacitor + opto para gravar a hora do desligamento — ficou para depois.)
+   Vale para todas as caixas (a TECU-02 ligada e em silencio tambem nao pode ser dada como ligada). */
+const SILENCIO_DESL_S = 900;
+function _pista(m){ return m && m.fila!=null ? (+m.fila>0 ? ' — vinha com fila '+m.fila+', pacotes atrasados' : ' — provavelmente desligada') : ''; }
+function _idadeSeg(m){ const q = m && (m.medido_em || m.recebido_em); return q ? Math.max(0,(Date.now()-new Date(q))/1000) : 0; }
+function _hhmm(m){ const q = m && (m.medido_em || m.recebido_em); return q ? new Date(q).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '—'; }
+function chaveTxt(m){
+  if(!m || m.ignicao==null) return {txt:'—', cor:'#8ba0bd'};
+  if(m.ignicao===false) return {txt:'desligada', cor:'#8b949e'};
+  if(_idadeSeg(m) > SILENCIO_DESL_S) return {txt:'sem sinal desde '+_hhmm(m)+_pista(m), cor:'#8b949e'};
+  return {txt:'ligada', cor:'#00c896'};
+}
 function estadoTxt(m){
   if(!m || m.estado==null || !EST_NOMES[m.estado]) return '—';
   const quando = m.medido_em || m.recebido_em;
   const idade = quando ? Math.max(0, (Date.now()-new Date(quando))/1000) : 0;
+  if(idade > SILENCIO_DESL_S && m.estado!==1)
+    return '<span style="color:#8b949e">Sem sinal desde '+_hhmm(m)+'</span>'+_pista(m)+' (último estado: '+EST_NOMES[m.estado].toLowerCase()+')';
   const seg = (+m.estado_seg||0) + idade;
   const dur = (+m.estado_seg>=65535) ? 'mais de 18 h'
             : seg<90 ? Math.round(seg)+' s'
@@ -3351,8 +3372,7 @@ function desenharPainel(){
     document.body.appendChild(j);
   }
   const horas = m.horimetro_min!=null ? (m.horimetro_min/60) : null;
-  const chave = m.ignicao==null ? '—' : (m.ignicao ? 'ligada' : 'desligada');
-  const corChave = m.ignicao==null ? '#8ba0bd' : (m.ignicao ? '#00c896' : '#8b949e');
+  const _ch = chaveTxt(m), chave = _ch.txt, corChave = _ch.cor;
   j.innerHTML =
    '<div style="background:#0d1826;border:1px solid #26364d;border-radius:16px 16px 0 0;'+
    'box-sizing:border-box;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;overflow-x:hidden;padding:14px 14px calc(env(safe-area-inset-bottom) + 16px)">'+
