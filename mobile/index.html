@@ -4521,14 +4521,26 @@ function crqDesenhaEvolucao(g){
   return `<span>Ciclo médio&nbsp;<b>${g0?safPct(g0.pctCiclo):'—'}</b></span>
     <span>0%&nbsp;<i style="width:64px;height:9px;background:${SAFGRAD}"></i>&nbsp;100% (colheita)</span>`;
 }
-/* do mais cedo (quente) ao mais tarde (frio): a ordem da colheita se lê pela cor */
-const CRQCOLH=['#ff6b35','#f7b32b','#c5d86d','#3bceac','#4cc9f0','#8e7dff','#f72585'];
+/* do mais cedo (quente) ao mais tarde (frio): a ordem da colheita se lê pela cor.
+   16/12/2026 (dono: "o sistema de cores é muito avulso; um gradiente, quentes e frias,
+   só de olhar já sabe qual vai colher primeiro"). Antes era uma lista de 7 cores dada
+   pela POSIÇÃO da data, que se repetia a partir da 8ª e terminava em rosa. Agora a cor
+   sai da DATA, numa escala contínua vermelho → laranja → amarelo claro → azul-claro →
+   azul (a RdYlBu dos mapas): a mais cedo é vermelha, a mais tarde é azul, e datas
+   próximas ficam com cores próximas. Vermelho = perto de colher, como no croqui de
+   Evolução (100% = vermelho). */
+const CRQCOLHESC=[[215,25,28],[253,174,97],[255,255,191],[171,217,233],[44,123,182]];
+const crqCorColh=t=>{ t=Math.max(0,Math.min(1,+t||0))*(CRQCOLHESC.length-1);
+  const i=Math.min(Math.floor(t),CRQCOLHESC.length-2), f=t-i, A=CRQCOLHESC[i], B=CRQCOLHESC[i+1];
+  return 'rgb('+A.map((v,k)=>Math.round(v+(B[k]-v)*f)).join(',')+')'; };
+const CRQCOLHGRAD='linear-gradient(90deg,'+CRQCOLHESC.map(c=>'rgb('+c.join(',')+')').join(',')+')';
 function crqDesenhaColheita(g){
   /* `c.dia` só existe quando o ciclo já começou; banda aguardando emergência
      (c.aguarda) ainda não tem data de colheita — fica cinza, sem data inventada */
   const pls=crqPlantios().map(a=>({a,c:safColheita(a)}));
   const datas=[...new Set(pls.filter(x=>x.c&&x.c.dia!=null).map(x=>x.c.dia))].sort((x,y)=>x-y);
-  const corDe=d=>CRQCOLH[datas.indexOf(d)%CRQCOLH.length], tot={};
+  const d0=datas[0], d1=datas[datas.length-1];
+  const corDe=d=>crqCorColh(d1>d0?(d-d0)/(d1-d0):0), tot={};
   let haAg=0;
   pls.forEach(({a,c})=>{ const r=safGeo(a); if(!r) return; const sel=CRQSEL===a.codigo, tem=c&&c.dia!=null;
     if(tem) tot[c.dia]=(tot[c.dia]||0)+(a.area||0); else if(c&&c.aguarda) haAg+=(a.area||0);
@@ -4542,7 +4554,8 @@ function crqDesenhaColheita(g){
         {permanent:true,direction:'center',className:'crqplaca'}),r,a.lote_nome,'banda').addTo(g);
   });
   const semCiclo=pls.filter(x=>!x.c).length;
-  return datas.map(d=>`<span><i style="background:${corDe(d)};height:9px"></i>&nbsp;${safDM(d)}<b>&nbsp;${safBR(tot[d],1)} ha</b></span>`).join('')
+  return (datas.length>1?`<span style="flex-basis:100%">colhe primeiro&nbsp;<b>${safDM(d0)}</b>&nbsp;<i style="width:110px;height:9px;background:${CRQCOLHGRAD}"></i>&nbsp;<b>${safDM(d1)}</b>&nbsp;colhe por último</span>`:'')
+       + datas.map(d=>`<span><i style="background:${corDe(d)};height:9px"></i>&nbsp;${safDM(d)}<b>&nbsp;${safBR(tot[d],1)} ha</b></span>`).join('')
        + (haAg?`<span><i style="background:#6b7a90;height:9px"></i>&nbsp;aguarda emergência<b>&nbsp;${safBR(haAg,1)} ha</b></span>`:'')
        + (semCiclo?`<span class="fraco">${semCiclo} sem ciclo cadastrado</span>`:'');
 }
