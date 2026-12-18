@@ -2140,8 +2140,12 @@ const IMPL_PROVISORIO={
    (IMPL_PROVISORIO) continua por cima. Limites, de propósito: vale para a posição de AGORA (o rastro antigo herda a
    largura de hoje, como já acontecia com o fixo); duas comandas com implemento desenhável no mesmo lote -> a mais nova. */
 let COM_IMPL=[];
+/* `vel` = faixa de trabalho do FABRICANTE (km/h): desempata quando o lote tem mais de uma comanda com implemento
+   desenhável — caso real de 18/12/2026 no Lote 16: niveladora (5-7 km/h, no TRA-007) e rolo (15 km/h, num trator SEM
+   telemetria). O trator parado com empate não leva desenho nenhum: melhor sem desenho do que com o errado. */
 const IMPL_CATALOGO=[
-  {re:/civemasa|dodhc/i, desenho:'civemasa', nome:'Niveladora Civemasa DODHC-F 9009T', larguraM:10.15}
+  {re:/civemasa|dodhc/i,     desenho:'civemasa', nome:'Niveladora Civemasa DODHC-F 9009T', larguraM:10.15, vel:[5,7]},
+  {re:/rolo|\bRDC\b|IMP-056/i, desenho:'rolo',     nome:'Rolo Agrimec RDC 5750',            larguraM:7.5,   vel:[12,16]}
 ];
 function loteBateComanda(nomeComanda, nomeLote){
   if(!nomeComanda||!nomeLote) return false;
@@ -2152,24 +2156,33 @@ function loteBateComanda(nomeComanda, nomeLote){
   for(let k=0;k<c[1].length;k+=2) if(c[1].slice(k,k+2)===l[1]) return true;
   return false;
 }
-function implementoDaComanda(nomeLote){
+function implementoDaComanda(nomeLote, velKmh){
   if(!nomeLote||!COM_IMPL.length) return null;
-  let melhor=null;
+  /* um candidato por DESENHO (duas comandas do mesmo implemento no lote: fica a mais nova) */
+  const porDes={};
   for(const c of COM_IMPL){
     if(!loteBateComanda(c.lote_nome, nomeLote)) continue;
     const cat=IMPL_CATALOGO.find(x=>x.re.test(c.implemento||'')); if(!cat) continue;
-    if(!melhor || String(c.data_emissao)>String(melhor.c.data_emissao)) melhor={c,cat};
+    const a=porDes[cat.desenho];
+    if(!a || String(c.data_emissao)>String(a.c.data_emissao)) porDes[cat.desenho]={c,cat};
   }
-  if(!melhor) return null;
-  return {id_frota:melhor.c.id_frota||'?', nome:melhor.cat.nome, desenho:melhor.cat.desenho, larguraM:melhor.cat.larguraM,
-          origem:'comanda '+melhor.c.codigo};
+  const cands=Object.values(porDes); if(!cands.length) return null;
+  let esc=cands[0], pelaVel=false;
+  if(cands.length>1){                       // EMPATE: decide a velocidade do trator; parado, não desenha
+    const v=Number(velKmh);
+    if(!(v>=2)) return null;
+    const dist=x=>v<x.cat.vel[0]?x.cat.vel[0]-v:v>x.cat.vel[1]?v-x.cat.vel[1]:0;
+    esc=cands.slice().sort((a,b)=>dist(a)-dist(b))[0]; pelaVel=true;
+  }
+  return {id_frota:esc.c.id_frota||'?', nome:esc.cat.nome, desenho:esc.cat.desenho, larguraM:esc.cat.larguraM,
+          origem:'comanda '+esc.c.codigo+(pelaVel?', pela velocidade':'')};
 }
 function implementoDe(maqId){
   const i=IMPL_PROVISORIO[maqId];
   if(!i){                                   // sem vínculo fixo: o da comanda aberta do lote onde o Steiger está
     if(!ehArticulado(maqId)) return null;
     const t=(TELE||[]).find(x=>x.maquina_id==maqId); if(!t||!(+t.lat)) return null;
-    return implementoDaComanda(loteDeMob(+t.lat,+t.lon));
+    return implementoDaComanda(loteDeMob(+t.lat,+t.lon), t.vel_kmh);
   }
   return Object.assign({larguraM:i.linhas*i.espM}, i);   // a entrada pode trazer larguraM propria (niveladora: 10,15 m)
 }
@@ -2425,12 +2438,58 @@ function svgNiveladora(desligada){
   s+='<circle cx="'+cx+'" cy="'+(y(H)+1)+'" r="2" fill="#2a2a2a" stroke="#000" stroke-width=".8"/>';
   return s;
 }
+/* ROLO AGRIMEC RDC 5750 (IMP-056) — desenho APROVADO pelo dono em 18/12/2026 ("são 5 rolos mesmo, pode colocar no app").
+   Gerador e registro: Chat Claude estacao e telemetria/docs/icones_telemetria/gerar_previa_rolo.mjs e
+   rolo-agrimec-rascunho-18dez2026.md — mexeu la, copiar de novo para ca e para o outro modulo (o MESMO bloco nos dois). */
+/* ROLO DESTORROADOR COMPACTADOR AGRIMEC RDC 5750 (IMP-056) — 5 rolos de 1,5 m = 7,5 m de trabalho; comprimento
+   6,36 m; largura total 7,66 m; ~2,9 t; 180 hp minimo (tabela do fabricante, agrimec.com.br/implemento/4). Rascunho de
+   18/12/2026. Formato pelas fotos do fabricante: ENGATE reforcado -> CABECALHO em triangulo -> chassi em V; cada rolo num
+   QUADRO proprio puxado pelo chassi; rolos escalonados em V (centro na frente, depois os pares 1,5 e 3,0 m para fora),
+   cobrindo 7,5 m sem buraco. Cilindro com ANEIS DE VINCO (vistos de cima: listras no sentido do caminho). Vermelho.
+   ESTIMADO (conferir): diametro do rolo ~0,6 m; fileiras a 2,6 / 3,9 / 5,2 m do engate. */
+function svgRolo(desligada){
+  var cx=VB_W/2, Y0=VB_H/2-25.5, y=function(m){return Y0+m*10;};
+  var H=7.39;
+  var V = desligada ? '#7d838a' : '#dd3b1c', E = desligada ? '#3b4048' : '#5e1407';
+  var R = desligada ? '#9aa0a6' : '#8e9399', RE = desligada ? '#4b5057' : '#4d5156', RL = desligada ? '#6b7178' : '#62666b';
+  var s='';
+  function viga(x1,y1,x2,y2,g){
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+E+'" stroke-width="'+(g+1.4)+'" stroke-linecap="round"/>';
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+V+'" stroke-width="'+g+'" stroke-linecap="round"/>'; }
+  /* um ROLO de 1,5 m centrado em xm (m do centro), com o eixo em m metros do engate: quadro em U aberto para tras +
+     cilindro com aneis de vinco */
+  function umRolo(xm, m){
+    var xc=cx+xm*10, yc=y(H+m), meia=7.5, d=6;          // 1,5 m de largura, ~0,6 m de diametro
+    viga(xc-meia-1.2, yc-d/2-1.6, xc+meia+1.2, yc-d/2-1.6, 1.6);           // travessa da frente do quadro
+    viga(xc-meia-1.2, yc-d/2-1.6, xc-meia-1.2, yc+d/2-0.5, 1.4);           // lados do quadro (mancais)
+    viga(xc+meia+1.2, yc-d/2-1.6, xc+meia+1.2, yc+d/2-0.5, 1.4);
+    s+='<rect x="'+(xc-meia)+'" y="'+(yc-d/2)+'" width="'+(2*meia)+'" height="'+d+'" rx="2.6" fill="'+R+'" stroke="'+RE+'" stroke-width=".7"/>';
+    for(var k=1;k<15;k++) s+='<line x1="'+(xc-meia+k)+'" x2="'+(xc-meia+k)+'" y1="'+(yc-d/2+.5)+'" y2="'+(yc+d/2-.5)+'" stroke="'+RL+'" stroke-width=".45"/>';
+    s+='<rect x="'+(xc-meia+.6)+'" y="'+(yc-d/2+.6)+'" width="'+(2*meia-1.2)+'" height="1.2" rx=".6" fill="#ffffff" opacity=".18"/>';
+  }
+  var f0=2.6, f1=3.9, f2=5.2;                          // eixo dos rolos: centro, par do meio, par de fora (m do engate)
+  // CHASSI EM V: do fim do cabecalho ate os quadros de fora, e travessas ate os do meio
+  [-1,1].forEach(function(l){
+    viga(cx+l*3, y(H+1.6), cx+l*30, y(H+f2)-4.6, 2.2);
+    viga(cx+l*7, y(H+f0)-4.6, cx+l*15, y(H+f1)-4.6, 1.6);
+  });
+  // ROLOS em V: centro na frente, pares a 1,5 e 3,0 m do centro (5 x 1,5 m = 7,5 m, sem buraco)
+  umRolo(0, f0);
+  [-1,1].forEach(function(l){ umRolo(l*1.5, f1); umRolo(l*3.0, f2); });
+  // CABECALHO em triangulo, do engate reforcado ao chassi
+  viga(cx, y(H)+1, cx-3, y(H+1.6), 2.4); viga(cx, y(H)+1, cx+3, y(H+1.6), 2.4);
+  viga(cx-3, y(H+1.6), cx+3, y(H+1.6), 2.0);
+  viga(cx, y(H+1.6), cx, y(H+f0)-4.6, 2.0);
+  s+='<circle cx="'+cx+'" cy="'+(y(H)+1)+'" r="2" fill="#2a2a2a" stroke="#000" stroke-width=".8"/>';
+  return s;
+}
 function svgImplemento(impl, desligada){
   if(!impl) return '';
   if(impl.desenho==='maestro')   return svgMaestro(impl.espM, impl.linhas, desligada);
   if(impl.desenho==='fastriser') return svgFastRiser(impl.espM, impl.linhas, desligada);
   if(impl.desenho==='jdccs')     return svgJdCcs(impl.espM, impl.linhas, desligada, !!impl.tandem);
   if(impl.desenho==='civemasa')  return svgNiveladora(desligada);   // 18/12/2026, niveladora DODHC-F 9009T
+  if(impl.desenho==='rolo')      return svgRolo(desligada);         // 18/12/2026, rolo Agrimec RDC 5750
   return '';
 }
 
