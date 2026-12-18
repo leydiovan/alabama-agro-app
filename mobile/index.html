@@ -2133,9 +2133,45 @@ const IMPL_PROVISORIO={
      id 143), a mesma de antes do correntão; `maquina_implemento` atualizada no mesmo dia (178 -> 143). */
   2:{id_frota:'IMP-002', nome:'Horsch Maestro Evolution', desenho:'maestro', linhas:36, espM:0.5, origem:'provisório'}
 };
+/* IMPLEMENTO PELA COMANDA (18/12/2026). Dono: "como a comanda está com o implemento, já deve puxar na telemetria".
+   3º degrau da cascata (CAN/ISOBUS > atribuição > COMANDA). A comanda não diz o trator: o casamento é pela POSIÇÃO —
+   o STEIGER (único desenho que leva implemento) dentro do lote de uma comanda ABERTA cujo implemento está no catálogo.
+   Fonte: view `comanda_implemento_aberta` (migração 218; o texto vem de dados_tipo.grade.tipo). O vínculo fixo
+   (IMPL_PROVISORIO) continua por cima. Limites, de propósito: vale para a posição de AGORA (o rastro antigo herda a
+   largura de hoje, como já acontecia com o fixo); duas comandas com implemento desenhável no mesmo lote -> a mais nova. */
+let COM_IMPL=[];
+const IMPL_CATALOGO=[
+  {re:/civemasa|dodhc/i, desenho:'civemasa', nome:'Niveladora Civemasa DODHC-F 9009T', larguraM:10.15}
+];
+function loteBateComanda(nomeComanda, nomeLote){
+  if(!nomeComanda||!nomeLote) return false;
+  if(nomeComanda===nomeLote) return true;
+  /* lote composto é arranjo de execução ("Lote 0118" = 01 + 18): o Steiger num dos filhos está na comanda */
+  const c=/^Lote (\d{4,})$/.exec(nomeComanda), l=/^Lote (\d{2})$/.exec(nomeLote);
+  if(!c||!l||c[1].length%2) return false;
+  for(let k=0;k<c[1].length;k+=2) if(c[1].slice(k,k+2)===l[1]) return true;
+  return false;
+}
+function implementoDaComanda(nomeLote){
+  if(!nomeLote||!COM_IMPL.length) return null;
+  let melhor=null;
+  for(const c of COM_IMPL){
+    if(!loteBateComanda(c.lote_nome, nomeLote)) continue;
+    const cat=IMPL_CATALOGO.find(x=>x.re.test(c.implemento||'')); if(!cat) continue;
+    if(!melhor || String(c.data_emissao)>String(melhor.c.data_emissao)) melhor={c,cat};
+  }
+  if(!melhor) return null;
+  return {id_frota:melhor.c.id_frota||'?', nome:melhor.cat.nome, desenho:melhor.cat.desenho, larguraM:melhor.cat.larguraM,
+          origem:'comanda '+melhor.c.codigo};
+}
 function implementoDe(maqId){
-  const i=IMPL_PROVISORIO[maqId]; if(!i) return null;
-  return Object.assign({larguraM:i.linhas*i.espM}, i);
+  const i=IMPL_PROVISORIO[maqId];
+  if(!i){                                   // sem vínculo fixo: o da comanda aberta do lote onde o Steiger está
+    if(!ehArticulado(maqId)) return null;
+    const t=(TELE||[]).find(x=>x.maquina_id==maqId); if(!t||!(+t.lat)) return null;
+    return implementoDaComanda(loteDeMob(+t.lat,+t.lon));
+  }
+  return Object.assign({larguraM:i.linhas*i.espM}, i);   // a entrada pode trazer larguraM propria (niveladora: 10,15 m)
 }
 /* HORSCH MAESTRO 36.50 SW — desenho APROVADO pelo dono em 17/09/2026 ("100% OK").
    Mesma escala e mesma referencia do Steiger (10 unidades = 1 m, origem na antena):
@@ -2316,11 +2352,85 @@ function svgJdCcs(espacamentoM, linhas, desligada, tandem){
   if(tandem) r('fill="#2a2a2a" stroke="#000" stroke-width=".6" x="'+(cx-2)+'" y="'+(yF-1)+'" width="4" height="'+(yT-yF+5)+'" rx="1"');
   return s;
 }
+/* NIVELADORA CIVEMASA DODHC-F 9009T (IMP-006 e IMP-007) — desenho APROVADO pelo dono em 18/12/2026 ("agora sim"), depois
+   de 3 rascunhos errados. Medido na PLANTA do manual Rev.05 (pag. 62). Gerador e registro:
+   Chat Claude estacao e telemetria/docs/icones_telemetria/gerar_previa_niveladora.mjs e niveladora-civemasa-rascunho-18dez2026.md
+   — mexeu la, copiar de novo para ca e para o outro modulo (mobile/index.html e modulo_telemetria.html levam o MESMO bloco).
+   Faixa de trabalho 10,15 m (larguraM na entrada do IMPL_PROVISORIO). */
+/* CIVEMASA DODHC-F 9009T — grade niveladora DUPLO OFFSET ARTICULADA (IMP-006 e IMP-007), 88 discos 24" x 6 mm,
+   espacamento 230 mm, LARGURA DE CORTE 10,155 m, ~9,1 t, trator 260-280 cv. Rascunho de 18/12/2026, pelo MANUAL
+   OFICIAL (civemasa.com.br, DODHC_F 9009 T Rev03 12/21: paginas 12-14 e 23).
+   Vista de cima, trabalhando — FORMA DE X (dono, 18/12: "ela faz um X"; "tem uns 12 m de largura mas trabalha com faixa
+   de 10"). Duplo offset = duas grades offset em V ESPELHADAS lado a lado, com o vertice de cada V no meio: >< .
+   Secoes DIANTEIRAS: ponta de fora A FRENTE, descem ate o centro; TRASEIRAS: saem do centro e vao para fora e PARA
+   TRAS. Discos cobrem os 10,155 m de corte; rodas-guia dianteiras nas pontas levam o total a ~12 m.
+   GEOMETRIA pela vista de cima do manual (pag. 29). Cabecalho em triangulo -> quadro central + 2 asas, 4 rodas centrais
+   (400/60) no vao do meio, rodado lateral (11L 15) nas asas, rodado dianteiro (7.50x16) na ponta das asas.
+   Cor laranja Civemasa. Puxada pelo STEIGER (dono).
+   ESTIMADO (conferir): angulo das secoes ~18 graus; fileiras entre 3,0 e 6,6 m do engate; posicao das rodas. */
+function svgNiveladora(desligada){
+  var cx=VB_W/2, Y0=VB_H/2-25.5, y=function(m){return Y0+m*10;};
+  var H=7.39, MEIA=50.8;                                    // 10,155 m de corte
+  var L = desligada ? '#8a8f96' : '#ee7a16', LE = desligada ? '#3b4048' : '#6e3204';
+  var DS = desligada ? '#a7acb2' : '#c9ccd0', DE = desligada ? '#5b6067' : '#6d7177';
+  var s='';
+  function r(a){ s+='<rect '+a+'/>'; }
+  function viga(x1,y1,x2,y2,g){
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+LE+'" stroke-width="'+(g+1.4)+'" stroke-linecap="round"/>';
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+L+'" stroke-width="'+g+'" stroke-linecap="round"/>'; }
+  /* SECAO de discos: eixo de (x1,y1) a (x2,y2), n discos; cada disco visto de cima e um traco PERPENDICULAR ao eixo
+     (o disco gira no eixo), 24" = 6,1 unidades */
+  function secao(x1,y1,x2,y2,n){
+    var dx=x2-x1, dy=y2-y1, c=Math.sqrt(dx*dx+dy*dy), ux=dx/c, uy=dy/c, ang=Math.atan2(dy,dx)*180/Math.PI;
+    for(var k=0;k<n;k++){ var t=(k+0.5)/n, px=x1+dx*t, py=y1+dy*t;
+      s+='<ellipse cx="'+px+'" cy="'+py+'" rx=".75" ry="3.05" fill="'+DS+'" stroke="'+DE+'" stroke-width=".35" transform="rotate('+ang+' '+px+' '+py+')"/>'; }
+    viga(x1,y1,x2,y2,1.1);
+  }
+  function roda(xc,yc,w,h){ r('fill="#1b1b1b" stroke="#000" stroke-width=".6" x="'+(xc-w/2)+'" y="'+(yc-h/2)+'" width="'+w+'" height="'+h+'" rx="'+(w*0.4)+'"'); }
+  /* GEOMETRIA MEDIDA na PLANTA do manual Rev.05 (mai/2023), pag. 62 "Sentido das manobras" (vista de cima de verdade,
+     trator a esquerda; escala ~122 px/m na figura a 220 dpi). Forma de GRAVATA-BORBOLETA (o "X" do dono): em cada lado a
+     secao DIANTEIRA vai da ponta de fora, BEM A FRENTE (2,0 m do engate), ate o centro (4,1 m); a TRASEIRA vai da ponta
+     de fora, BEM ATRAS (6,9 m), ate o centro (5,25 m) — ~5 m entre as fileiras nas pontas, ~1,2 m no meio.
+     Entre elas, a ASA: vigas no sentido do caminho (a 1,6 / 2,7 / 3,5 / 4,3 m do centro) com travessas; PAR de rodas
+     (11L 15) na asa; 4 RODAS grandes (400/60) no meio; RODA-GUIA (7.50x16) a frente da ponta; cabecalho em triangulo
+     comprido ate a travessa a 2,3 m. Medidas em metros do engate (m) e do centro (hw). */
+  function M(m){ return y(H+m); }
+  function X(l,hw){ return cx+l*hw*10; }
+  // VIGAS DA ASA (no sentido do caminho) e TRAVESSAS
+  [-1,1].forEach(function(l){
+    viga(X(l,4.3), M(1.8), X(l,4.3), M(6.7), 1.8);
+    viga(X(l,3.5), M(2.8), X(l,3.5), M(6.4), 1.4);
+    viga(X(l,2.7), M(2.8), X(l,2.7), M(6.1), 1.4);
+    viga(X(l,1.6), M(3.0), X(l,1.6), M(5.7), 1.8);
+    [3.4, 5.4].forEach(function(m){ viga(X(l,1.6), M(m), X(l,4.3), M(m), 1.4); });
+    viga(X(l,0.9), M(2.3), X(l,0.9), M(6.0), 1.8);                  // longarina do quadro central
+    viga(X(l,0.9), M(3.6), X(l,1.6), M(3.6), 1.2); viga(X(l,0.9), M(5.0), X(l,1.6), M(5.0), 1.2);
+  });
+  viga(X(-1,0.9), M(2.3), X(1,0.9), M(2.3), 2.0); viga(X(-1,0.9), M(6.0), X(1,0.9), M(6.0), 1.6);
+  // SECOES em gravata-borboleta (22 discos cada)
+  [-1,1].forEach(function(l){
+    secao(X(l,5.0), M(2.0), X(l,0.15), M(4.1), 22);       // dianteira: ponta de fora a frente -> centro
+    secao(X(l,5.3), M(6.9), X(l,0.5), M(5.25), 22);       // traseira: ponta de fora atras -> centro
+  });
+  // RODAS: par na asa (11L 15), 4 grandes no meio (400/60) — pneu visto de cima, comprido no sentido do caminho
+  [-1,1].forEach(function(l){
+    roda(X(l,4.6), M(3.65), 3.0, 7.4); roda(X(l,3.9), M(3.95), 3.0, 7.4);
+    roda(X(l,1.1), M(4.55), 4.2, 8.2); roda(X(l,2.0), M(4.85), 4.2, 8.2);
+    // RODA-GUIA a frente da ponta, no braco
+    viga(X(l,4.3), M(1.8), X(l,4.5), M(1.3), 1.2);
+    roda(X(l,4.55), M(1.05), 2.4, 7.0); });
+  // CABECALHO: triangulo comprido do engate a travessa (2,3 m), com o reforco no meio
+  viga(cx, y(H)+1, X(-1,0.9), M(2.3), 2.0); viga(cx, y(H)+1, X(1,0.9), M(2.3), 2.0);
+  viga(X(-1,0.35), M(1.2), X(1,0.35), M(1.2), 1.4);
+  s+='<circle cx="'+cx+'" cy="'+(y(H)+1)+'" r="2" fill="#2a2a2a" stroke="#000" stroke-width=".8"/>';
+  return s;
+}
 function svgImplemento(impl, desligada){
   if(!impl) return '';
   if(impl.desenho==='maestro')   return svgMaestro(impl.espM, impl.linhas, desligada);
   if(impl.desenho==='fastriser') return svgFastRiser(impl.espM, impl.linhas, desligada);
   if(impl.desenho==='jdccs')     return svgJdCcs(impl.espM, impl.linhas, desligada, !!impl.tandem);
+  if(impl.desenho==='civemasa')  return svgNiveladora(desligada);   // 18/12/2026, niveladora DODHC-F 9009T
   return '';
 }
 
@@ -3006,6 +3116,7 @@ async function carregarTelemetria(){
     const ps=[SB.from('telemetria_atual_maquina').select('*'), SB.from('telemetria_vigia').select('*')];
     ps.push(Object.keys(MAQS).length ? Promise.resolve({data:null})
           : SB.from('maquinas_identificacao').select('id,id_frota,nome,marca,modelo,categoria'));
+    ps.push(SB.from('comanda_implemento_aberta').select('*'));   // implemento pela comanda (migração 218, 18/12/2026)
     /* UMA ONDA SÓ (19/10/2026): telemetria, reservatório e solar eram três
        `Promise.all` em FILA, cada uma esperando a anterior. São 15 buscas
        independentes — a fila só somava latência, que no 4G da fazenda é o que
@@ -3046,7 +3157,8 @@ async function carregarTelemetria(){
          Barato porque só existe linha quando há alarme. */
       SB.from('solar_alarme_ativo').select('*')
     ];
-    const [t,v,m]=await Promise.all(ps);
+    const [t,v,m,ci]=await Promise.all(ps);
+    if(ci&&!ci.error) COM_IMPL=ci.data||[];   // vazio vale: a rede respondeu (comanda fechada = sem implemento)
     /* Regra do offline-first: lista vazia só substitui o que está na tela quando
        veio DA REDE com sucesso. Aqui a chamada respondeu, então vale. */
     if(t&&!t.error) TELE=t.data||[];
