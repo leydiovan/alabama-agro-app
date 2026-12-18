@@ -2133,57 +2133,31 @@ const IMPL_PROVISORIO={
      id 143), a mesma de antes do correntão; `maquina_implemento` atualizada no mesmo dia (178 -> 143). */
   2:{id_frota:'IMP-002', nome:'Horsch Maestro Evolution', desenho:'maestro', linhas:36, espM:0.5, origem:'provisório'}
 };
-/* IMPLEMENTO PELA COMANDA (18/12/2026). Dono: "como a comanda está com o implemento, já deve puxar na telemetria".
-   3º degrau da cascata (CAN/ISOBUS > atribuição > COMANDA). A comanda não diz o trator: o casamento é pela POSIÇÃO —
-   o STEIGER (único desenho que leva implemento) dentro do lote de uma comanda ABERTA cujo implemento está no catálogo.
-   Fonte: view `comanda_implemento_aberta` (migração 218; o texto vem de dados_tipo.grade.tipo). O vínculo fixo
-   (IMPL_PROVISORIO) continua por cima. Limites, de propósito: vale para a posição de AGORA (o rastro antigo herda a
-   largura de hoje, como já acontecia com o fixo); duas comandas com implemento desenhável no mesmo lote -> a mais nova. */
+/* IMPLEMENTO PELA COMANDA (18/12/2026). Dono: "como a comanda está com o implemento, já deve puxar na telemetria" —
+   e, no mesmo dia, depois do mobile desenhar o ROLO no TRA-007: "o vínculo tem que ser pela comanda". A 1ª versão casava
+   pela POSIÇÃO (Steiger no lote da comanda) e desempatava pela VELOCIDADE: errou na 1ª manobra a 11,5 km/h. Agora a
+   COMANDA DIZ O TRATOR (dados_tipo.trator.maquina_id, migração 219) e o implemento só vai para ELE — sem adivinhar.
+   Comanda sem trator = sem desenho. Fonte: view `comanda_implemento_aberta` (comandas `lancada` com implemento).
+   O vínculo fixo (IMPL_PROVISORIO) continua por cima. Duas comandas abertas para o mesmo trator: a mais nova. */
 let COM_IMPL=[];
-/* `vel` = faixa de trabalho do FABRICANTE (km/h): desempata quando o lote tem mais de uma comanda com implemento
-   desenhável — caso real de 18/12/2026 no Lote 16: niveladora (5-7 km/h, no TRA-007) e rolo (15 km/h, num trator SEM
-   telemetria). O trator parado com empate não leva desenho nenhum: melhor sem desenho do que com o errado. */
 const IMPL_CATALOGO=[
-  {re:/civemasa|dodhc/i,     desenho:'civemasa', nome:'Niveladora Civemasa DODHC-F 9009T', larguraM:10.15, vel:[5,7]},
-  {re:/rolo|\bRDC\b|IMP-056/i, desenho:'rolo',     nome:'Rolo Agrimec RDC 5750',            larguraM:7.5,   vel:[12,16]}
+  {re:/civemasa|dodhc/i,          desenho:'civemasa', nome:'Niveladora Civemasa DODHC-F 9009T', larguraM:10.15},
+  {re:/rolo|\bRDC\b|IMP-056/i,   desenho:'rolo',     nome:'Rolo Agrimec RDC 5750',            larguraM:7.5}
 ];
-function loteBateComanda(nomeComanda, nomeLote){
-  if(!nomeComanda||!nomeLote) return false;
-  if(nomeComanda===nomeLote) return true;
-  /* lote composto é arranjo de execução ("Lote 0118" = 01 + 18): o Steiger num dos filhos está na comanda */
-  const c=/^Lote (\d{4,})$/.exec(nomeComanda), l=/^Lote (\d{2})$/.exec(nomeLote);
-  if(!c||!l||c[1].length%2) return false;
-  for(let k=0;k<c[1].length;k+=2) if(c[1].slice(k,k+2)===l[1]) return true;
-  return false;
-}
-function implementoDaComanda(nomeLote, velKmh){
-  if(!nomeLote||!COM_IMPL.length) return null;
-  /* um candidato por DESENHO (duas comandas do mesmo implemento no lote: fica a mais nova) */
-  const porDes={};
+function implementoDaComanda(maqId){
+  let esc=null;
   for(const c of COM_IMPL){
-    if(!loteBateComanda(c.lote_nome, nomeLote)) continue;
+    if(c.maquina_id==null || c.maquina_id!=maqId) continue;
     const cat=IMPL_CATALOGO.find(x=>x.re.test(c.implemento||'')); if(!cat) continue;
-    const a=porDes[cat.desenho];
-    if(!a || String(c.data_emissao)>String(a.c.data_emissao)) porDes[cat.desenho]={c,cat};
+    if(!esc || String(c.data_emissao)>String(esc.c.data_emissao)) esc={c,cat};
   }
-  const cands=Object.values(porDes); if(!cands.length) return null;
-  let esc=cands[0], pelaVel=false;
-  if(cands.length>1){                       // EMPATE: decide a velocidade do trator; parado, não desenha
-    const v=Number(velKmh);
-    if(!(v>=2)) return null;
-    const dist=x=>v<x.cat.vel[0]?x.cat.vel[0]-v:v>x.cat.vel[1]?v-x.cat.vel[1]:0;
-    esc=cands.slice().sort((a,b)=>dist(a)-dist(b))[0]; pelaVel=true;
-  }
+  if(!esc) return null;
   return {id_frota:esc.c.id_frota||'?', nome:esc.cat.nome, desenho:esc.cat.desenho, larguraM:esc.cat.larguraM,
-          origem:'comanda '+esc.c.codigo+(pelaVel?', pela velocidade':'')};
+          origem:'comanda '+esc.c.codigo};
 }
 function implementoDe(maqId){
   const i=IMPL_PROVISORIO[maqId];
-  if(!i){                                   // sem vínculo fixo: o da comanda aberta do lote onde o Steiger está
-    if(!ehArticulado(maqId)) return null;
-    const t=(TELE||[]).find(x=>x.maquina_id==maqId); if(!t||!(+t.lat)) return null;
-    return implementoDaComanda(loteDeMob(+t.lat,+t.lon), t.vel_kmh);
-  }
+  if(!i) return implementoDaComanda(maqId);   // sem vínculo fixo: o da comanda aberta que diz ESTE trator
   return Object.assign({larguraM:i.linhas*i.espM}, i);   // a entrada pode trazer larguraM propria (niveladora: 10,15 m)
 }
 /* HORSCH MAESTRO 36.50 SW — desenho APROVADO pelo dono em 17/09/2026 ("100% OK").
