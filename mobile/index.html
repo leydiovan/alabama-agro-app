@@ -5745,6 +5745,38 @@ async function iniciar(){
   window.addEventListener('focus',()=>carregar());
   window.addEventListener('online',()=>carregar());
 }
+/* RECARREGA SOZINHO QUANDO SAI VERSÃO NOVA (18/12/2026). Caso que pediu: correção publicada às 17:40 (rolo no TRA-007)
+   e o celular seguiu rodando o código velho — a atualização automática renova os DADOS, nunca o CÓDIGO da página aberta
+   (no iPhone, com a página na tela de início, ela fica aberta por dias). Dono: "pode fazer recarregar sozinho".
+   Como: o `last-modified` do arquivo que está rodando (document.lastModified) contra o do arquivo NO AR (HEAD sem
+   cache). Mais novo no ar -> recarrega, com ?v= na URL para furar o cache de 10 min do GitHub Pages. Confere a cada
+   5 min com a tela à vista e ao voltar à tela/foco/rede (a receita das páginas que se atualizam sozinhas).
+   TRAVA: o mesmo carimbo do servidor só provoca UM recarregamento por aba (sessionStorage) — se mesmo assim vier
+   código velho (cache de alguém no caminho), não entra em laço. Sem `last-modified` útil: não faz nada. */
+(function(){
+  const pagina=location.pathname;
+  let base=Date.parse(document.lastModified);
+  if(!(base>0) || Math.abs(Date.now()-base)<5000) base=null;   // navegador sem o cabeçalho inventa "agora": não serve
+  async function conferir(){
+    if(document.visibilityState!=='visible' || !navigator.onLine) return;
+    try{
+      const r=await fetch(pagina+'?vchk='+Date.now(),{method:'HEAD',cache:'no-store'});
+      const lm=Date.parse(r.headers.get('last-modified')||''); if(!(lm>0)) return;
+      if(base==null){ base=lm; return; }                         // sem carimbo próprio: o 1º do servidor vira a base
+      if(lm>base+1000){
+        const chave='mob_recarregou_'+lm;
+        if(sessionStorage.getItem(chave)) return;                // já recarregou para esta versão: não insiste
+        sessionStorage.setItem(chave,'1');
+        location.replace(pagina+'?v='+lm+location.hash);
+      }
+    }catch(e){}                                                  // sem rede: tenta na próxima
+  }
+  setInterval(conferir,5*60000);
+  document.addEventListener('visibilitychange',conferir);
+  window.addEventListener('focus',conferir);
+  window.addEventListener('online',conferir);
+  setTimeout(conferir,15000);
+})();
 (async function(){
   if(!window.supabase){ el('app').innerHTML='<div class="vazio">Sem internet</div>'; return; }
   SB=window.supabase.createClient(SB_URL,SB_KEY);
