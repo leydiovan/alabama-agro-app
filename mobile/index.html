@@ -1909,6 +1909,145 @@ function svgMotoniveladora(desligada){
   return s;
 }
 function svgMotoniveladoraIcone(cor, desligada){ return `<svg viewBox="0 0 ${VB_W} ${VB_H}" style="width:100%;height:100%;overflow:visible"><g class="gir"><ellipse cx="${VB_W/2}" cy="${VB_H/2-13}" rx="17" ry="44" fill="${cor}" opacity=".30" stroke="${cor}" stroke-width="2.5"/>${svgMotoniveladora(desligada)}</g></svg>`; }
+
+/* PRE-MISTURA — FRO-006 "Caminhao Calda Pronta" (MB 1513 trucado, tanque MK 4.000 L + IBC 1.000 L), APROVADO pelo dono em
+   18/12/2026 ("aprovado, e o FRO-006"). Desenho gerado por Chat Claude estacao e telemetria/docs/icones_telemetria/
+   gerar_previa_premistura.mjs (previa premistura_rascunho.png) — mexeu la, copiar de novo para ca e para o outro modulo
+   (mobile/index.html e 05_modulos_outros/modulo_telemetria.html levam o MESMO bloco). O svgCaminhao/CAMINHOES e o desenho
+   unico dos caminhoes da frota (os outros 6 seguem em RASCUNHO, fora do app; so a pre-mistura usa). TECU-01 desde 18/12. */
+/* CAMINHOES DA FROTA (FRO-001 a FRO-007) — rascunho de 01/10/2026. Um desenho so, configurado por modelo.
+   Medidas: F = ficha (VW 15.190 PDF oficial; VW 13.130 Wikipedia; L-1113 7,55 m e e-e 4,20; L-1513 6,09 m e
+   e-e 3,64; LS-1932 e-e 4,20; LS 1938 argentino 2,52 m de largura); o resto ESTIMADO pelo modelo irmao e pela
+   montagem tipica (ver caminhoes-rascunho-01out2026.md). Os 4 Mercedes e o Chevrolet 12000 sao BICUDOS (capo
+   curto/longo); so os dois VW sao cara chata. Cor da cabine: BRANCA (frota; a cor real de cada um nao se sabe).
+   Sem GPS: o centro do icone e a ANTENA DA TECU no meio do teto da cabine.
+   Campos (m, a partir do para-choque): capo (0 = cara chata), capoW, cab (comprimento), cabW, eF, eT[] (eixos de
+   tras), bit (bitola), total, imp ('cacamba' | 'pipa' | 'melosa' | 'munck' | 'cavalo'), impDe (inicio). */
+var CAMINHOES = {
+  'LS1932': {nome:'MB LS 1932 caçamba (truckado 6x2)', capo:1.3, capoW:1.55, cab:1.7, cabW:2.3, eF:1.45, eT:[5.65,6.95], bit:2.0, total:8.8, imp:'cacamba', impDe:3.15},
+  'C12000': {nome:'Chevrolet 12000 melosa', capo:1.8, capoW:1.2, cab:1.5, cabW:2.0, eF:1.15, eT:[5.59], bit:1.9, total:7.4, imp:'melosa', impDe:3.45},
+  'VW15190':{nome:'VW 15.190 munck', capo:0, cab:2.2, cabW:2.4, eF:1.51, eT:[5.85], bit:2.0, total:7.99, imp:'munck', impDe:2.25},
+  'VW13130':{nome:'VW 13.130 pipa', capo:0, cab:1.6, cabW:2.2, eF:1.1, eT:[5.2], bit:1.9, total:7.0, imp:'pipa', impDe:1.85},
+  'LS1938': {nome:'MB LS 1938 cavalo 6x2', capo:1.3, capoW:1.55, cab:2.1, cabW:2.3, eF:1.45, eT:[5.0,6.3], bit:2.0, total:7.3, imp:'cavalo', impDe:3.4},
+  'MB1513': {nome:'MB 1513 caçamba', capo:1.0, capoW:1.35, cab:1.5, cabW:2.05, eF:1.25, eT:[4.89], bit:1.85, total:6.09, imp:'cacamba', impDe:2.6},
+  'MB1113': {nome:'MB 1113 pipa', capo:1.0, capoW:1.35, cab:1.5, cabW:2.05, eF:1.25, eT:[5.45], bit:1.85, total:7.55, imp:'pipa', impDe:2.6}
+};
+function svgCaminhao(desligada, c){
+  var xa=VB_W/2, cx=xa, ant=c.capo+c.cab/2, Y0=VB_H/2-ant*10, y=function(m){return Y0+m*10;};   // antena no meio do teto
+  var BR = desligada ? '#9aa0a6' : (c.cor||'#f1f2ef'), BE = desligada ? '#4b5057' : (c.corE||'#7d8288');   // c.cor/c.corE: cor real da cabine (18/12/2026); sem ela, branca
+  var PR = desligada ? '#3a3f45' : '#1d1e20', AC = desligada ? '#6b7280' : '#9aa1a8', ACE = desligada ? '#3b4048' : '#50565c';
+  var LR = desligada ? '#6b7280' : '#e07b16', LE = desligada ? '#3b4048' : '#6a3606';
+  var s='';
+  function r(a){ s+='<rect '+a+'/>'; }
+  function pneu(xc, ym, D, L){
+    r('fill="#1b1b1b" stroke="#000" stroke-width=".8" x="'+(xc-L/2)+'" y="'+(y(ym)-D/2)+'" width="'+L+'" height="'+D+'" rx="1.2"');
+    for(var k=1;k<4;k++){ var yy=y(ym)-D/2+k*D/4; s+='<line x1="'+(xc-L/2+.4)+'" x2="'+(xc+L/2-.4)+'" y1="'+yy+'" y2="'+yy+'" stroke="#3a3a3a" stroke-width=".6"/>'; } }
+  var b=c.bit*5;          // meia bitola em unidades
+  // RODAS: dianteiras simples; traseiras com RODADO DUPLO
+  [-1,1].forEach(function(l){ pneu(cx+l*b, c.eF, 10, 2.8);
+    c.eT.forEach(function(e){ pneu(cx+l*(b-1.45), e, 10, 2.8); pneu(cx+l*(b+1.45), e, 10, 2.8); }); });
+  // CHASSI: duas longarinas pretas e as travessas dos eixos
+  [-1,1].forEach(function(l){ r('fill="'+PR+'" x="'+(cx+l*4.3-0.8)+'" y="'+y(c.eF-0.7)+'" width="1.6" height="'+((c.total-0.15-c.eF+0.7)*10)+'"'); });
+  [c.eF].concat(c.eT).forEach(function(e){ r('fill="'+PR+'" x="'+(cx-b)+'" y="'+(y(e)-.7)+'" width="'+(2*b)+'" height="1.4"'); });
+  // ---------- o que vai em cima ----------
+  var d0=c.impDe, d1=c.total;
+  if(c.imp==='cacamba'){
+    r('fill="'+LR+'" stroke="'+LE+'" stroke-width="1" x="'+(cx-11.5)+'" y="'+y(d0)+'" width="23" height="'+((d1-d0)*10)+'" rx=".8"');
+    r('fill="'+(desligada?'#4b5057':'#7a3d08')+'" x="'+(cx-10.3)+'" y="'+(y(d0)+1.2)+'" width="20.6" height="'+((d1-d0)*10-2.4)+'" rx=".5"');
+    for(var g=1;g<5;g++){ var yg=y(d0)+g*(d1-d0)*10/5; s+='<line x1="'+(cx-10.3)+'" x2="'+(cx+10.3)+'" y1="'+yg+'" y2="'+yg+'" stroke="'+LE+'" stroke-width=".5" opacity=".7"/>'; }
+    r('fill="'+LR+'" stroke="'+LE+'" stroke-width=".8" x="'+(cx-10.5)+'" y="'+y(d0-0.45)+'" width="21" height="5" rx=".5"');   // PALA sobre a cabine
+  } else if(c.imp==='pipa' || c.imp==='melosa'){
+    var fimT = c.imp==='melosa' ? d1-1.15 : d1-0.35;
+    var TQ = c.imp==='melosa' ? (desligada?'#b5bac0':'#f4f4f2') : (desligada?'#a7adb3':'#c9ced3');
+    s+='<rect x="'+(cx-10.5)+'" y="'+y(d0)+'" width="21" height="'+((fimT-d0)*10)+'" rx="5" fill="'+TQ+'" stroke="'+ACE+'" stroke-width="1"/>';
+    s+='<rect x="'+(cx-10.5)+'" y="'+y(d0)+'" width="6" height="'+((fimT-d0)*10)+'" rx="3" fill="#ffffff" opacity=".25"/>';   // brilho do cilindro
+    if(c.imp==='melosa') [-1,1].forEach(function(l){ r('fill="'+(desligada?'#6b7280':'#c8202a')+'" x="'+(cx+l*9.3-.6)+'" y="'+y(d0)+'" width="1.2" height="'+((fimT-d0)*10)+'"'); });   // faixas de seguranca
+    s+='<line x1="'+(cx+2.5)+'" x2="'+(cx+2.5)+'" y1="'+(y(d0)+3)+'" y2="'+(y(fimT)-3)+'" stroke="'+ACE+'" stroke-width=".6" stroke-dasharray="1 1"/>';   // passarela
+    [0.3,0.7].forEach(function(f){ s+='<circle cx="'+(cx-1.5)+'" cy="'+(y(d0)+(fimT-d0)*10*f)+'" r="2" fill="'+AC+'" stroke="'+ACE+'" stroke-width=".6"/>'; });   // bocas de visita
+    if(c.imp==='melosa'){   // caixa de bomba com os carreteis de mangueira
+      r('fill="'+(desligada?'#8a9098':'#dfe3e7')+'" stroke="'+ACE+'" stroke-width=".9" x="'+(cx-11)+'" y="'+y(fimT+0.05)+'" width="22" height="'+((d1-fimT-0.05)*10)+'" rx=".6"');
+      [-1,1].forEach(function(l){ s+='<circle cx="'+(cx+l*5)+'" cy="'+y(fimT+0.6)+'" r="3.2" fill="'+PR+'" stroke="#000" stroke-width=".5"/><circle cx="'+(cx+l*5)+'" cy="'+y(fimT+0.6)+'" r="1.1" fill="'+(desligada?'#6b7280':'#c8202a')+'"/>'; });
+    } else r('fill="'+PR+'" x="'+(cx-4)+'" y="'+y(d1-0.3)+'" width="8" height="2.5" rx=".5"');   // bomba/barra de aspersao
+  } else if(c.imp==='munck'){
+    // CARROCERIA de madeira atras do guindaste
+    r('fill="'+(desligada?'#7d838a':'#a8794a')+'" stroke="'+(desligada?'#3b4048':'#5a3b1c')+'" stroke-width="1" x="'+(cx-12.5)+'" y="'+y(d0+1.05)+'" width="25" height="'+((d1-d0-1.05)*10)+'" rx=".5"');
+    for(var t=1;t<7;t++) s+='<line x1="'+(cx-12.5+t*25/7)+'" x2="'+(cx-12.5+t*25/7)+'" y1="'+y(d0+1.05)+'" y2="'+y(d1)+'" stroke="'+(desligada?'#5b6168':'#7a5530')+'" stroke-width=".5"/>';
+    // BASE do guindaste com as sapatas recolhidas, a COLUNA e a LANCA deitada no centro ate o apoio de tras
+    r('fill="'+LR+'" stroke="'+LE+'" stroke-width="1" x="'+(cx-12)+'" y="'+y(d0)+'" width="24" height="10" rx="1"');
+    [-1,1].forEach(function(l){ r('fill="'+PR+'" x="'+(cx+l*12-(l>0?0:2))+'" y="'+(y(d0)+3.5)+'" width="2" height="3" rx=".4"'); });
+    s+='<circle cx="'+cx+'" cy="'+y(d0+0.5)+'" r="3.2" fill="'+LR+'" stroke="'+LE+'" stroke-width=".9"/>';
+    r('fill="'+LR+'" stroke="'+LE+'" stroke-width=".9" x="'+(cx-1.9)+'" y="'+y(d0+0.5)+'" width="3.8" height="'+((d1-0.6-d0-0.5)*10)+'" rx=".6"');
+    s+='<line x1="'+cx+'" x2="'+cx+'" y1="'+y(d0+1.2)+'" y2="'+y(d1-0.9)+'" stroke="'+LE+'" stroke-width=".5"/>';
+    r('fill="'+PR+'" x="'+(cx-2.5)+'" y="'+y(d1-0.75)+'" width="5" height="2" rx=".4"');   // apoio da lanca / gancho
+  } else if(c.imp==='cavalo'){
+    // TANQUES laterais, ESCAPAMENTO vertical, 5a RODA e os para-lamas do tandem
+    [-1,1].forEach(function(l){ s+='<rect x="'+(cx+l*7-3)+'" y="'+y(d0+0.05)+'" width="6" height="11" rx="2.6" fill="'+(desligada?'#b5bac0':'#dfe3e7')+'" stroke="'+ACE+'" stroke-width=".7"/>'; });
+    s+='<circle cx="'+(cx+8)+'" cy="'+y(d0-0.15)+'" r="1.1" fill="#202020" stroke="#000" stroke-width=".5"/>';
+    s+='<circle cx="'+cx+'" cy="'+y(c.eT[0]-0.35)+'" r="4.6" fill="'+AC+'" stroke="'+ACE+'" stroke-width="1"/>';
+    s+='<path d="M'+cx+' '+y(c.eT[0]-0.35)+' L'+cx+' '+(y(c.eT[0]-0.35)+4.6)+'" stroke="'+PR+'" stroke-width="1.6"/>';   // fenda da 5a roda
+    [-1,1].forEach(function(l){ r('fill="'+PR+'" x="'+(cx+l*(b)-(5.6))+'" y="'+(y(c.eT[0])-6.2)+'" width="11.2" height="'+((c.eT[c.eT.length-1]-c.eT[0])*10+12.4)+'" rx="2" opacity=".85"'); });
+  }
+  // ---------- CABINE ----------
+  var cw=c.cabW*5;
+  if(c.capo){
+    // CAPO na frente (bicudo), com para-lamas dianteiros e a grade
+    /* c.redondo (18/12/2026): o MB "bicudo arredondado" (L-1113/L-1513) — para-lamas e capo curvos, nao caixas */
+    if(c.redondo) [-1,1].forEach(function(l){ s+='<ellipse fill="'+BR+'" stroke="'+BE+'" stroke-width=".8" cx="'+(cx+l*b)+'" cy="'+y(c.eF-0.25)+'" rx="3.1" ry="5.6"/>'; });
+    else [-1,1].forEach(function(l){ r('fill="'+BR+'" stroke="'+BE+'" stroke-width=".8" x="'+(cx+l*b-2.6)+'" y="'+y(c.eF-0.75)+'" width="5.2" height="9" rx="2.2"'); });
+    r('fill="'+BR+'" stroke="'+BE+'" stroke-width="1" x="'+(cx-c.capoW*5)+'" y="'+y(0.05)+'" width="'+(c.capoW*10)+'" height="'+((c.capo+0.1)*10)+'" '+(c.redondo?'rx="'+(c.capoW*3)+'" ry="5"':'rx="'+(c.capo>1.5?1.5:2.5)+'"'));
+    r('fill="'+(desligada?'#4b5057':'#2f3236')+'" x="'+(cx-c.capoW*5+1)+'" y="'+(y(0.05)+.6)+'" width="'+(c.capoW*10-2)+'" height="2" rx=".6"');
+    s+='<line x1="'+cx+'" x2="'+cx+'" y1="'+(y(0.05)+3)+'" y2="'+y(c.capo)+'" stroke="'+BE+'" stroke-width=".5"/>';
+  }
+  r('fill="'+(desligada?'#2f3338':'#1f2a33')+'" stroke="#000" stroke-width=".8" x="'+(cx-cw)+'" y="'+y(c.capo)+'" width="'+(2*cw)+'" height="'+(c.cab*10)+'" rx="'+(c.redondo?4:c.capo?1.8:2.6)+'"');
+  r('fill="'+BR+'" stroke="'+BE+'" stroke-width=".7" x="'+(cx-cw+.8)+'" y="'+(y(c.capo)+(c.capo?.8:1.6))+'" width="'+(2*cw-1.6)+'" height="'+(c.cab*10-(c.capo?1.6:2.4))+'" rx="'+(c.redondo?3.4:1.4)+'"');
+  [-1,1].forEach(function(l){ s+='<line x1="'+(cx+l*cw)+'" y1="'+(y(c.capo)+1.2)+'" x2="'+(cx+l*(cw+2.2))+'" y2="'+(y(c.capo)+.6)+'" stroke="#111" stroke-width=".8" stroke-linecap="round"/>';
+    r('fill="#111" x="'+(cx+l*(cw+2.2)-(l>0?0:1.2))+'" y="'+(y(c.capo)-.4)+'" width="1.2" height="2" rx=".3"'); });
+  // ANTENA DA TECU: branca, redonda, pequena — o centro do icone
+  s+='<circle cx="'+xa+'" cy="'+(VB_H/2)+'" r="1.7" fill="#f4f4f2" stroke="#4a4f55" stroke-width=".6"/>';
+  return s;
+}
+
+/* PRE-MISTURA (FRO-006) — 18/12/2026. Chassi do MB 1513 (6,09 m, e-e 3,64 da ficha), o MB "bicudo arredondado",
+   cabine VERMELHO-VINHO (dono). Sem a cacamba e SEM plataforma: tudo direto no chassi. De frente para tras (dono):
+   IBC 1.000 L de agua (1,2 x 1,0 m, medida padrao) · sistema de MANGUEIRAS do abastecimento (carretel + bomba) ·
+   TANQUE MK 4.000 L laranja DEITADO no fundo (~1,75 x 3,1 m), chassi alongado (7,6 m) e trucado. Medidas do carretel e da bomba ESTIMADAS. */
+function svgPreMistura(desligada){
+  var c = Object.assign({}, CAMINHOES.MB1513, {imp:'nenhum', redondo:true, cor:'#7a1f2b', corE:'#3d0d14', total:7.6, eT:[5.89,7.19]});   // 18/12 (dono): chassi alongado e TRUCADO — "o truck fica depois do eixo que ta no meio do tanque": 1o eixo de tras no MEIO do tanque, o truck 1,3 m atras; o chassi vai por baixo do tanque inteiro
+  var s = svgCaminhao(desligada, c);
+  var xa=VB_W/2, cx=xa, ant=c.capo+c.cab/2, Y0=VB_H/2-ant*10, y=function(m){return Y0+m*10;};
+  var TQ = desligada?'#9aa0a6':'#f07c19', TQE = desligada?'#4b5057':'#8a3f06', TQS = desligada?'#7d838a':'#c95f0c';
+  var IB = desligada?'#b5bac0':'#f1f1ec', GR = desligada?'#5b6168':'#8d949b';
+  var MG = desligada?'#3b4048':'#1c1c1c', MGL = desligada?'#5b6168':'#3a3a3a', ACO = desligada?'#7d838a':'#9aa1a8';
+  var a='';
+  function r(x){ a+='<rect '+x+'/>'; }
+  // IBC 1.000 L (agua) logo atras da cabine: bombona branca na gaiola metalica, sobre o palete
+  var i0=2.66, i1=3.66;
+  r('fill="'+(desligada?'#6b7280':'#3d4247')+'" x="'+(cx-6.3)+'" y="'+y(i0)+'" width="12.6" height="'+((i1-i0)*10)+'" rx=".4"');
+  r('fill="'+IB+'" stroke="'+GR+'" stroke-width=".8" x="'+(cx-5.8)+'" y="'+(y(i0)+.5)+'" width="11.6" height="'+((i1-i0)*10-1)+'" rx="1.2"');
+  for(var k=1;k<4;k++){ var xk=cx-5.8+k*11.6/4; a+='<line x1="'+xk+'" x2="'+xk+'" y1="'+(y(i0)+.5)+'" y2="'+(y(i1)-.5)+'" stroke="'+GR+'" stroke-width=".5"/>'; }
+  for(var m=1;m<3;m++){ var ym=y(i0)+.5+m*((i1-i0)*10-1)/3; a+='<line x1="'+(cx-5.8)+'" x2="'+(cx+5.8)+'" y1="'+ym+'" y2="'+ym+'" stroke="'+GR+'" stroke-width=".5"/>'; }
+  a+='<circle cx="'+cx+'" cy="'+y((i0+i1)/2)+'" r="1.6" fill="'+(desligada?'#8a9098':'#d9dde2')+'" stroke="'+GR+'" stroke-width=".6"/>';
+  // MANGUEIRAS DO ABASTECIMENTO: carretel atravessado (mangueira preta enrolada) + bomba ao lado
+  var m0=3.74, m1=4.28;
+  r('fill="'+ACO+'" stroke="'+MG+'" stroke-width=".7" x="'+(cx-9)+'" y="'+y(m0)+'" width="1.2" height="'+((m1-m0)*10)+'" rx=".3"');   // suportes do carretel
+  r('fill="'+ACO+'" stroke="'+MG+'" stroke-width=".7" x="'+(cx+1.6)+'" y="'+y(m0)+'" width="1.2" height="'+((m1-m0)*10)+'" rx=".3"');
+  r('fill="'+MG+'" x="'+(cx-7.8)+'" y="'+(y(m0)+.4)+'" width="9.4" height="'+((m1-m0)*10-.8)+'" rx="2"');                      // mangueira enrolada
+  for(var h=1;h<6;h++){ var xh=cx-7.8+h*9.4/6; a+='<line x1="'+xh+'" x2="'+xh+'" y1="'+(y(m0)+.6)+'" y2="'+(y(m1)-.6)+'" stroke="'+MGL+'" stroke-width=".7"/>'; }
+  r('fill="'+(desligada?'#6b7280':'#2f6db5')+'" stroke="'+MG+'" stroke-width=".7" x="'+(cx+4)+'" y="'+(y(m0)+.3)+'" width="5" height="'+((m1-m0)*10-.6)+'" rx=".8"');   // bomba
+  a+='<path d="M'+(cx+6.5)+' '+y(m1)+' Q'+(cx+8)+' '+y(m1+0.03)+' '+(cx+6)+' '+y(m1+0.06)+'" fill="none" stroke="'+MG+'" stroke-width="1.1"/>';   // succao para o tanque
+  // TANQUE MK 4.000 L (laranja) DEITADO no sentido do caminhao, no fundo, direto no chassi (dono, 18/12: "era do
+  // jeito que vc tinha colocado antes"). ~1,75 m de largura; comprimento ~3,1 m (o dono, duas vezes: "é mais comprido").
+  var t0=4.34, t1=7.44;   // 18/12: "é mais comprido ainda" -> ~3,1 m, todo sobre o chassi
+  a+='<rect x="'+(cx-8.75)+'" y="'+y(t0)+'" width="17.5" height="'+((t1-t0)*10)+'" rx="6" fill="'+TQ+'" stroke="'+TQE+'" stroke-width="1.1"/>';
+  for(var n=1;n<5;n++){ var yn=y(t0)+n*(t1-t0)*10/5; a+='<line x1="'+(cx-8.2)+'" x2="'+(cx+8.2)+'" y1="'+yn+'" y2="'+yn+'" stroke="'+TQS+'" stroke-width=".9"/>'; }   // nervuras
+  a+='<rect x="'+(cx-8.2)+'" y="'+(y(t0)+1)+'" width="4.5" height="'+((t1-t0)*10-2)+'" rx="2.2" fill="#ffffff" opacity=".22"/>';   // brilho
+  a+='<circle cx="'+cx+'" cy="'+y((t0+t1)/2)+'" r="2.6" fill="'+(desligada?'#4b5057':'#2b2b2b')+'" stroke="'+TQE+'" stroke-width=".7"/>';   // tampa
+  // o que vai em cima entra ANTES da cabine (para a cabine ficar por cima)
+  var corte = s.lastIndexOf('<rect fill="'+(desligada?'#2f3338':'#1f2a33')+'"');
+  return corte>0 ? s.slice(0,corte)+a+s.slice(corte) : s+a;
+}
+function ehPreMistura(maqId){ const m=MAQS[maqId]||{}; return m.id_frota==='FRO-006' || /calda\s*pronta/i.test(m.nome||''); }
+function svgPreMisturaIcone(cor, desligada){ return `<svg viewBox="0 0 ${VB_W} ${VB_H}" style="width:100%;height:100%;overflow:visible"><g class="gir"><ellipse cx="${VB_W/2}" cy="${VB_H/2+20.5}" rx="15" ry="42" fill="${cor}" opacity=".30" stroke="${cor}" stroke-width="2.5"/>${svgPreMistura(desligada)}</g></svg>`; }
 /* Geometria pela FICHA TECNICA do Steiger 470 (17/09/2026): comprimento 7,39 m,
    entre-eixos 3,75 m, pneus 710/70 R42 DUPLOS (2,06 x 0,71 m). Referencia = ANTENA
    Trimble AG-392 na FRENTE do teto da cabine (dono): o centro do icone e a antena,
@@ -3160,7 +3299,7 @@ function desenhaTelemetria(){
     const e=estadoTele(t), ll=noTempo?[noTempo[0],noTempo[1]]:[pr.lat,pr.lon]; pts.push(ll);
     const faixa=Number((MAQS[t.maquina_id]||{}).faixa_m)||3.8;
     const w=iconePxMob(+t.lat), hh=w*(VB_H/VB_W);
-    const mk=L.marker(ll,{icon:L.divIcon({html:(ehArticulado(t.maquina_id)?svgSteiger(e.cor,implementoDe(t.maquina_id),e.k==='desl'||e.k==='off'):ehT8(t.maquina_id)?svgT8Icone(e.cor,e.k==='desl'||e.k==='off'):ehMagnum(t.maquina_id)?svgMagnumIcone(e.cor,e.k==='desl'||e.k==='off'):ehJd7225(t.maquina_id)?svgJd7225Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd8420(t.maquina_id)?svgJd8420Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd7815(t.maquina_id)?svgJd7815Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd6190(t.maquina_id)?svgJd6190Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd6125(t.maquina_id)?svgJd6125Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf4292(t.maquina_id)?svgMf4292Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf6360(t.maquina_id)?svgMf6360Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf296(t.maquina_id)?svgMf296Icone(e.cor,e.k==='desl'||e.k==='off'):ehValmet86(t.maquina_id)?svgValmet86Icone(e.cor,e.k==='desl'||e.k==='off'):ehColhedoraSts(t.maquina_id)?svgColhedoraStsIcone(e.cor,e.k==='desl'||e.k==='off',t.maquina_id):ehColhedoraAlgodao(t.maquina_id)?svgColhedoraAlgodaoIcone(e.cor,e.k==='desl'||e.k==='off'):ehCaseW20g(t.maquina_id)?svgCaseW20gIcone(e.cor,e.k==='desl'||e.k==='off'):ehCat924g(t.maquina_id)?svgCat924gIcone(e.cor,e.k==='desl'||e.k==='off'):ehJcb53070(t.maquina_id)?svgJcb53070Icone(e.cor,e.k==='desl'||e.k==='off'):ehUniport8030(t.maquina_id)?svgUniport8030Icone(e.cor,e.k==='desl'||e.k==='off'):ehParruda(t.maquina_id)?svgParrudaIcone(e.cor,e.k==='desl'||e.k==='off',!!loteMob(ll[0],ll[1])):ehMotoniveladora(t.maquina_id)?svgMotoniveladoraIcone(e.cor,e.k==='desl'||e.k==='off'):svgMaquina(faixa,e.cor)),className:'',iconSize:[w,hh],iconAnchor:[w/2,hh/2]}),zIndexOffset:1000}).addTo(g);
+    const mk=L.marker(ll,{icon:L.divIcon({html:(ehArticulado(t.maquina_id)?svgSteiger(e.cor,implementoDe(t.maquina_id),e.k==='desl'||e.k==='off'):ehT8(t.maquina_id)?svgT8Icone(e.cor,e.k==='desl'||e.k==='off'):ehMagnum(t.maquina_id)?svgMagnumIcone(e.cor,e.k==='desl'||e.k==='off'):ehJd7225(t.maquina_id)?svgJd7225Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd8420(t.maquina_id)?svgJd8420Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd7815(t.maquina_id)?svgJd7815Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd6190(t.maquina_id)?svgJd6190Icone(e.cor,e.k==='desl'||e.k==='off'):ehJd6125(t.maquina_id)?svgJd6125Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf4292(t.maquina_id)?svgMf4292Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf6360(t.maquina_id)?svgMf6360Icone(e.cor,e.k==='desl'||e.k==='off'):ehMf296(t.maquina_id)?svgMf296Icone(e.cor,e.k==='desl'||e.k==='off'):ehValmet86(t.maquina_id)?svgValmet86Icone(e.cor,e.k==='desl'||e.k==='off'):ehColhedoraSts(t.maquina_id)?svgColhedoraStsIcone(e.cor,e.k==='desl'||e.k==='off',t.maquina_id):ehColhedoraAlgodao(t.maquina_id)?svgColhedoraAlgodaoIcone(e.cor,e.k==='desl'||e.k==='off'):ehCaseW20g(t.maquina_id)?svgCaseW20gIcone(e.cor,e.k==='desl'||e.k==='off'):ehCat924g(t.maquina_id)?svgCat924gIcone(e.cor,e.k==='desl'||e.k==='off'):ehJcb53070(t.maquina_id)?svgJcb53070Icone(e.cor,e.k==='desl'||e.k==='off'):ehUniport8030(t.maquina_id)?svgUniport8030Icone(e.cor,e.k==='desl'||e.k==='off'):ehParruda(t.maquina_id)?svgParrudaIcone(e.cor,e.k==='desl'||e.k==='off',!!loteMob(ll[0],ll[1])):ehMotoniveladora(t.maquina_id)?svgMotoniveladoraIcone(e.cor,e.k==='desl'||e.k==='off'):ehPreMistura(t.maquina_id)?svgPreMisturaIcone(e.cor,e.k==='desl'||e.k==='off'):svgMaquina(faixa,e.cor)),className:'',iconSize:[w,hh],iconAnchor:[w/2,hh/2]}),zIndexOffset:1000}).addTo(g);
     const _im=implementoDe(t.maquina_id);
     mk.bindTooltip(maqLbl(t.maquina_id,t.device_id)+(_im?' · '+_im.id_frota+' ('+_im.origem+')':''),{permanent:true,direction:'bottom',offset:[0,hh/2],className:'placa'+telPlaca()});
     mk.on('click', ()=>painelMaquina(t.device_id));      // painel do veículo (18/09/2026)
