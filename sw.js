@@ -3,7 +3,7 @@
      => abre INSTANTÂNEO do cache (não trava em rede ruim) e atualiza em 2º plano.
      (efeito: depois de publicar, a versão nova entra no PRÓXIMO open online)
    - Supabase (dados/auth): sempre rede, nunca cacheado. */
-const CACHE = 'alabama-campo-v46';
+const CACHE = 'alabama-campo-v47';
 const SHELL = [
   /* o hub (index.html) NAO e publicado — o dono usa ele local, pelo arquivo.
      Por isso './' e 'index.html' sairam daqui: sem o arquivo no ar, o cache.add
