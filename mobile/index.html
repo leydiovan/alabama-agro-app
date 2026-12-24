@@ -4389,6 +4389,15 @@ async function carregarSafra(){
     if(!error && data && (data.length || SAFRA_OK)) SAFCAMPO=data.map(r=>({id:r.id,lote:r.lote_nome,banda:r.banda||'',dia:safDia(r.data),texto:r.texto||'',estadio:r.estadio||'',variedade:r.variedade||'',
       estM:r.estande_pl_m!=null?+r.estande_pl_m:null,estHa:r.estande_pl_ha!=null?+r.estande_pl_ha:null,estCv:r.estande_cv!=null?+r.estande_cv:null}));
   }catch(e){ console.warn('safra campo',e); }
+  /* REPLANTIO (view `safra_replantio`, migração 227, dono 24/12/2026: "essa aí pode colocar em
+     vermelho que já é certo o replantio, só não se sabe qual cultura ... conforme vai aparecendo
+     mais área vamos atualizando"). Polígono UTM por lote. Falha não apaga a lista anterior. */
+  try{
+    const {data,error}=await SB.from('safra_replantio').select('*').eq('safra',safraAtual()).range(0,999);
+    if(!error && data && (data.length || SAFRA_OK)) SAFREP=data.map(r=>({id:r.id,lote:r.lote_nome,area:+r.area_ha||0,sit:r.situacao,cultura:r.cultura||'',
+      motivo:r.motivo||'',dia:safDia(r.data),obs:r.obs||'',
+      poli:r.poligono&&Array.isArray(r.poligono.ring)&&r.poligono.ring.length>2?r.poligono.ring.map(q=>utm2ll(+q[0],+q[1])):null})).filter(x=>x.poli);
+  }catch(e){ console.warn('safra replantio',e); }
 }
 /* cultura sem acento e minúscula: `comandas.cultura` vem 'soja'/'algodao' e
    `planejamento.cultura` vem 'Soja'/'Algodão' — sem isto os dois lados não casam */
@@ -4396,6 +4405,7 @@ const safCult=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCa
 const SAFCULTNOME={soja:'Soja',algodao:'Algodão',feijao:'Feijão',milho:'Milho'};
 let SAFPLAN=[];
 let SAFCAMPO=[];
+let SAFREP=[];
 /* ESTANDE (migração 145, 07/10/2026 — "o estande pode aparecer no safra também"): a
    informação de campo guarda a banda como o dono fala (norte/sul/leste/oeste) e não tem
    vínculo com comanda. Para pôr o estande ao lado do plantio certo, a banda do plantio sai
@@ -4527,6 +4537,16 @@ function desenhaSafra(){
       .bindTooltip(safLbl((nomeJunto(a.lote_nome)?`<span style="font-size:12px;font-weight:800;letter-spacing:.02em">${safEsc(safCurto(a.lote_nome))}</span><br>`:'')
           +`<span style="font-size:15px">${safBR(e.pct,0)}%</span>`,(s=>s?safEsc(s.e):'')(safEstadio(a.plantio||{},D)),safIcoCult(a,26)),
         {permanent:true,direction:'center',className:'crqplaca'}),r,a.lote_nome,'banda').addTo(g); });
+  // 2b) REPLANTIO (migração 227): vermelho por cima do plantio — replantio já decidido;
+  //     'provavel' em laranja tracejado; 'replantado' some (o novo plantio entra como plantio).
+  try{
+  SAFREP.filter(x=>x.sit!=='replantado'&&(x.dia==null||x.dia<=D)).forEach(x=>{ const cert=x.sit==='certo';
+    L.polygon(x.poli,{color:cert?'#ff1744':'#ff9100',weight:2,dashArray:cert?null:'6 5',fillColor:cert?'#e53935':'#ff9100',fillOpacity:cert?.6:.35,bubblingMouseEvents:false})
+      .on('click',toque(x.lote)).addTo(g);
+    safReg(L.marker(safCentroArea(x.poli),{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
+      .bindTooltip(safLbl(`<span style="font-size:13px;font-weight:800">REPLANTIO</span>`,
+        safBR(x.area,0)+' ha · '+(x.cultura?safEsc(x.cultura):'cultura a definir')),{permanent:true,direction:'center',className:'crqplaca'}),x.poli,x.lote,'banda').addTo(g); });
+  }catch(e){ console.warn('replantio no mapa',e); }
   // 3) o que acabou de acontecer: operação dos 3 últimos dias, borda na cor do tipo
   feitas.filter(a=>a.tipo_ativ!=='Plantio'&&D-a.dia<3*864e5).forEach(a=>{ const r=safGeo(a); if(!r) return;
     L.polygon(r,{color:safCor(a.tipo_ativ),weight:2.6,fill:false,interactive:false}).addTo(g); });
@@ -4539,7 +4559,7 @@ function desenhaSafra(){
   else if(SAFSEL){ const l=LOTES.find(x=>x.nome===SAFSEL);
     if(l) L.polygon(l.ring,{color:'#fff',weight:2.4,fill:false,interactive:false}).addTo(g); }
   // 6) rótulo só nos lotes com alguma coisa feita/programada — 30 rótulos tapariam a lavoura
-  new Set(feitas.concat(prog).map(a=>a.lote_nome)).forEach(n=>{ const l=LOTES.find(x=>x.nome===n); if(!l||nomeJunto(n)) return;
+  new Set(feitas.concat(prog).map(a=>a.lote_nome).concat(SAFREP.filter(x=>x.sit!=='replantado').map(x=>x.lote))).forEach(n=>{ const l=LOTES.find(x=>x.nome===n); if(!l||nomeJunto(n)) return;
     /* lote com banda plantada: o nome sobe para perto da borda norte — no centro ele
        cobria as % das bandas lado a lado (P02/P01, divididos leste×oeste) */
     const temBanda=feitas.some(a=>a.tipo_ativ==='Plantio'&&a.lote_nome===n&&safGeo(a));
@@ -4581,6 +4601,10 @@ function cartaoSafra(){
   const linhasCampo=campo.length?`<div class="sfcampo${campo.length>1?' tem':''}" ${campo.length>1?'data-sfcampo="1"':''}><b>Informação de campo${campo.length>1?`<i>${SAFCAMPOAB?'recolher ▴':'+'+(campo.length-1)+' anterior'+(campo.length>2?'es':'')+' ▾'}</i>`:''}</b>`+
     (SAFCAMPOAB?campo:campo.slice(0,1)).map(x=>
     `<div><em>${safDM(x.dia)}${x.banda?' · banda '+safEsc(x.banda):''}${x.estadio?' · '+safEsc(x.estadio):''}</em> ${safEsc(x.texto)}</div>`).join('')+`</div>`:'';
+  let linhasRep=''; try{
+  const rep=SAFREP.filter(x=>x.lote===SAFSEL&&x.sit!=='replantado'&&(x.dia==null||x.dia<=D));
+  linhasRep=rep.map(x=>`<div class="cl"><span style="color:#ff5252">🔴 Replantio${x.sit==='certo'?' certo':' provável'} · ${safBR(x.area,1)} ha · ${x.cultura?safEsc(x.cultura):'cultura a definir'}${x.motivo?' · '+safEsc(x.motivo):''}</span><b style="text-align:right">${x.dia!=null?safDM(x.dia):''}</b></div>`).join('');
+  }catch(e){ console.warn('replantio no cartão',e); }
   const lis=ops.map(a=>{
     const pl=a.plantio||{}, on=SAFCOM===a.codigo;
     const det=a.tipo_ativ==='Plantio'
@@ -4596,7 +4620,7 @@ function cartaoSafra(){
   c.innerHTML=`<div class="ch"><span class="dot" style="background:${pl.length?'#2ecc71':'var(--muted2)'}"></span>
       <b>${safEsc(SAFSEL)}</b>${area?`<span class="fraco" style="font-size:12px">${safBR(+area,1)} ha</span>`:''}
       <button id="cfecha" aria-label="fechar">${IC.fechar}</button></div>
-    <div class="sfcorpo">${linhasPl}${linhasCampo}${ops.length?lis
+    <div class="sfcorpo">${linhasRep}${linhasPl}${linhasCampo}${ops.length?lis
       :`<div class="muted" style="padding:10px 0;font-size:13px">Nada lançado neste lote até ${safDM(D)}.</div>`}</div>`;
   /* ROLAGEM (06/10/2026): tocar numa atividade redesenha o cartão inteiro, e a lista voltava
      para o topo — "a tela volta lá em cima, isso incomoda". O toque guarda onde a lista
